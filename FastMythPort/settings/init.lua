@@ -92,6 +92,44 @@ local function initDb()
 	core.favoritesDB.position.yOfs = core.favoritesDB.position.yOfs or 0
 	core.favoritesDB.collection = core.favoritesDB.collection or {}
 	core.favoritesDB.slots = core.favoritesDB.slots or 9
+
+	-- Keep favorites strictly limited to dungeon/raid portals that still exist in the addon data.
+	-- This also removes legacy item/toy/general-teleport favorites from older versions.
+	local faction = UnitFactionGroup('player')
+	local cleanedFavorites = {}
+	local seen = {}
+
+	local function containsId(portal, id)
+		if (portal.id == id) then return true end
+		if (portal.alternateIds) then
+			for _, alternateId in ipairs(portal.alternateIds) do
+				if (alternateId == id) then return true end
+			end
+		end
+		return false
+	end
+
+	for _, favorite in ipairs(core.favoritesDB.collection) do
+		if (type(favorite) == 'table' and favorite.id) then
+			local matchedPortal = nil
+			for _, section in ipairs(core.sourceOrder) do
+				for _, portal in ipairs(core.FastMythPort[section] or {}) do
+					if ((not portal.faction or portal.faction == faction) and containsId(portal, favorite.id)) then
+						matchedPortal = portal
+						break
+					end
+				end
+				if (matchedPortal) then break end
+			end
+
+			if (matchedPortal and not seen[matchedPortal.id]) then
+				table.insert(cleanedFavorites, matchedPortal)
+				seen[matchedPortal.id] = true
+			end
+		end
+	end
+
+	core.favoritesDB.collection = cleanedFavorites
 end
 
 function core:init(event, name)

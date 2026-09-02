@@ -8,17 +8,51 @@ core.ui.Buttons = {SIZE = defaultBtnSize * btnScale}
 
 local Buttons = core.ui.Buttons
 
+local function resolveSpellId(portal)
+    if (not portal.alternateIds) then
+        return portal.id
+    end
+
+    if (IsPlayerSpell(portal.id)) then
+        return portal.id
+    end
+
+    for _, spellId in ipairs(portal.alternateIds) do
+        if (IsPlayerSpell(spellId)) then
+            return spellId
+        end
+    end
+
+    -- If none is learned, show the canonical/current spell.
+    return portal.id
+end
+
+local function portalContainsId(portal, id)
+    if (portal.id == id) then
+        return true
+    end
+
+    if (portal.alternateIds) then
+        for _, alternateId in ipairs(portal.alternateIds) do
+            if (alternateId == id) then
+                return true
+            end
+        end
+    end
+
+    return false
+end
+
+local function isSamePortal(a, b)
+    return portalContainsId(a, b.id) or portalContainsId(b, a.id)
+end
+
 local function generateChatLinkHandler(self, button)
-    if (core.Config.debug) then print(self:GetAttribute('itemid')) end
+    if (core.Config.debug) then print(self:GetAttribute('spellid')) end
 
     if (button == 'RightButton' and IsShiftKeyDown()) then
         if (not self.Link) then
-            local itemId = self:GetAttribute('itemid')
-            if (self:GetAttribute('type') == 'spell') then
-                self.Link = C_Spell.GetSpellLink(itemId)
-            else
-                self.Link = C_Item.GetItemLinkByID(itemId)
-            end
+            self.Link = C_Spell.GetSpellLink(self:GetAttribute('spellid'))
         end
 
         if (self.Link) then
@@ -31,24 +65,12 @@ local function showDescriptionHandler(self)
     GameTooltip_SetDefaultAnchor(GameTooltip, self)
     GameTooltip:ClearLines()
 
-    local start, duration
-    local itemId = self:GetAttribute('itemid')
-    local btnType = self:GetAttribute('type')
-    if (btnType == 'item') then
-        GameTooltip:SetItemByID(itemId)
-        start, duration = C_Item.GetItemCooldown(itemId)
-    elseif (btnType == 'spell') then
-        GameTooltip:SetSpellByID(itemId)
-        -- C_Spell.GetSpellCooldown can return nil for unknown/unavailable spells
-        local info = C_Spell.GetSpellCooldown(itemId) or {}
-        start = info.startTime or 0
-        duration = info.duration or 0
-    elseif (btnType == 'toy') then
-        GameTooltip:SetToyByItemID(itemId)
-        start, duration = C_Item.GetItemCooldown(itemId)
-    end
+    local spellId = self:GetAttribute('spellid')
+    GameTooltip:SetSpellByID(spellId)
 
-    self.cd:SetCooldown(start, duration)
+    local info = C_Spell.GetSpellCooldown(spellId) or {}
+    self.cd:SetCooldown(info.startTime or 0, info.duration or 0)
+
     GameTooltip:ClearAllPoints()
     GameTooltip:SetPoint('BOTTOMLEFT', self, 'TOPRIGHT')
 
@@ -63,11 +85,11 @@ end
 local function toggleFavoritesHandler(self, button)
     if (self.isDisabled or not self.favorite) then return end
 
-    -- ✅ Favorites toggling only via Ctrl + Left Click (prevents accidental remove while teleporting)
+    -- Favorites toggling only via Ctrl + Left Click (prevents accidental remove while teleporting).
     if (button == 'LeftButton' and IsControlKeyDown() and not IsShiftKeyDown() and not IsAltKeyDown()) then
         local index = nil
-        for i, v in ipairs(core.favoritesDB.collection) do
-            if (v.id == self.item.id) then
+        for i, portal in ipairs(core.favoritesDB.collection) do
+            if (isSamePortal(portal, self.portal)) then
                 index = i
                 break
             end
@@ -77,7 +99,7 @@ local function toggleFavoritesHandler(self, button)
             table.remove(core.favoritesDB.collection, index)
             core.ui.Favorites:Refresh()
         elseif (#core.favoritesDB.collection < core.favoritesDB.slots) then
-            table.insert(core.favoritesDB.collection, self.item)
+            table.insert(core.favoritesDB.collection, self.portal)
             core.ui.Favorites:Refresh()
         else
             core:Print(L["You can not have more than "] .. core.favoritesDB.slots .. L[" favorites!"])
@@ -85,43 +107,28 @@ local function toggleFavoritesHandler(self, button)
     end
 end
 
-local function CreateItemSlot(par, item, isDisabled)
-    local btn = par.ButtonsPool.get()
-    btn:SetParent(par)
+local function CreatePortalSlot(parent, portal, isDisabled)
+    local btn = parent.ButtonsPool.get()
+    btn:SetParent(parent)
     btn:SetScale(btnScale)
-    btn:SetAttribute('type', item.type)
-    btn:SetAttribute('itemid', item.id)
-    btn.isDisabled = isDisabled
-    btn.item = item
 
-    local icon
-    if (item.type == 'spell') then
-        -- Spell texture/name should be resolvable even if the player hasn't learned the spell.
-        local sInfo = C_Spell.GetSpellInfo(item.id)
-        icon = (sInfo and sInfo.iconID) or C_Spell.GetSpellTexture(item.id)
-    else
-        icon = C_Item.GetItemIconByID(item.id)
-    end
-
-    btn.icon:SetTexture(icon)
-    if (item.type == 'item') then
-        btn:SetAttribute('*' .. item.type .. '2', item.name)
-    else
-        btn:SetAttribute('*' .. item.type .. '2', item.id)
-    end
+    local activeSpellId = resolveSpellId(portal)
+    btn:SetAttribute('spellid', activeSpellId)
+    btn:SetAttribute('*spell2', activeSpellId)
     btn:SetAttribute('checkselfcast', '1')
     btn:SetAttribute('checkfocuscast', '1')
+    btn.isDisabled = isDisabled
+    btn.portal = portal
+    btn.Link = nil
+
+    local spellInfo = C_Spell.GetSpellInfo(activeSpellId)
+    local icon = (spellInfo and spellInfo.iconID) or C_Spell.GetSpellTexture(activeSpellId)
+    btn.icon:SetTexture(icon)
 
     btn.cd:SetParent(btn)
     btn.cd:SetAllPoints()
-    local start, duration
-    if (item.type == 'spell') then
-        local info = C_Spell.GetSpellCooldown(item.id) or {}
-        start, duration = info.startTime or 0, info.duration or 0
-    else
-        start, duration = C_Item.GetItemCooldown(item.id)
-    end
-    btn.cd:SetCooldown(start, duration)
+    local cooldownInfo = C_Spell.GetSpellCooldown(activeSpellId) or {}
+    btn.cd:SetCooldown(cooldownInfo.startTime or 0, cooldownInfo.duration or 0)
 
     btn:SetScript('OnEnter', showDescriptionHandler)
     btn:SetScript('OnLeave', function() GameTooltip:Hide() end)
@@ -135,4 +142,5 @@ local function CreateItemSlot(par, item, isDisabled)
     return btn
 end
 
-Buttons.CreateItemSlot = CreateItemSlot
+Buttons.CreatePortalSlot = CreatePortalSlot
+Buttons.PortalContainsId = portalContainsId

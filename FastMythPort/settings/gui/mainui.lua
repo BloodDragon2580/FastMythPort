@@ -5,83 +5,89 @@ core.ui = core.ui or {}
 core.ui.MainUI = {}
 
 local MainUI = core.ui.MainUI
-local mainWIndow, availableTab, unobtainedTab
+local mainWindow, availableTab, unobtainedTab
 local buttonsPool = core.ui.Frames.ButtonsPool()
 local titlesPool = core.ui.Frames.TitlesPool()
 
 local BTN_SPACING = 10
 local SECTION_MARGIN = 20
 
-local function buildSection(parent, section, items, isDisabled)
-    -- items can be nil if a section exists in sourceOrder but has no data table
-    if (type(items) ~= 'table' or #items == 0) then
+local function buildSection(parent, section, portals, isDisabled)
+    if (type(portals) ~= 'table' or #portals == 0) then
         return
     end
 
-    if (#items > 0) then
-        local title = titlesPool.get(parent)
-        title:SetPoint('TOPLEFT', parent, 'TOPLEFT', BTN_SPACING, -BTN_SPACING - parent.margin)
-        title:SetText(section)
+    local title = titlesPool.get(parent)
+    title:SetPoint('TOPLEFT', parent, 'TOPLEFT', BTN_SPACING, -BTN_SPACING - parent.margin)
+    title:SetText(section)
 
-        local row = 0
-        local column = 0
-        for i = 1, #items do
-            if (column >= 7) then
-                column = 0
-                row = row + 1
-            end
-            local btn = core.ui.Buttons.CreateItemSlot(parent, items[i], isDisabled)
-			btn.favorite = true
-            btn:SetPoint('TOPLEFT', title, 'TOPLEFT', (core.ui.Buttons.SIZE + BTN_SPACING) * column,
-                         -SECTION_MARGIN - (core.ui.Buttons.SIZE + BTN_SPACING) * row )
-            column = column + 1
+    local row = 0
+    local column = 0
+    for i = 1, #portals do
+        if (column >= 7) then
+            column = 0
+            row = row + 1
         end
 
-        parent.margin = parent.margin + BTN_SPACING + SECTION_MARGIN + (core.ui.Buttons.SIZE + 2.5) * (row + 1)
+        local btn = core.ui.Buttons.CreatePortalSlot(parent, portals[i], isDisabled)
+        btn.favorite = true
+        btn:SetPoint('TOPLEFT', title, 'TOPLEFT', (core.ui.Buttons.SIZE + BTN_SPACING) * column,
+                     -SECTION_MARGIN - (core.ui.Buttons.SIZE + BTN_SPACING) * row)
+        column = column + 1
+    end
+
+    parent.margin = parent.margin + BTN_SPACING + SECTION_MARGIN + (core.ui.Buttons.SIZE + 2.5) * (row + 1)
+end
+
+local function isUsablePortal(portal, faction)
+    return not portal.faction or portal.faction == faction
+end
+
+local function isObtainedPortal(portal)
+    if (IsPlayerSpell(portal.id)) then
+        return true
+    end
+
+    if (portal.alternateIds) then
+        for _, spellId in ipairs(portal.alternateIds) do
+            if (IsPlayerSpell(spellId)) then
+                return true
+            end
+        end
+    end
+
+    return false
+end
+
+local function checkPortal(portal, obtainedPortals, unobtainedPortals)
+    if (isObtainedPortal(portal)) then
+        table.insert(obtainedPortals, portal)
+    elseif (not portal.unobtainable) then
+        table.insert(unobtainedPortals, portal)
     end
 end
 
-local function isUseableItem(item, class, faction)
-    return (not item.class or item.class == class) and (not item.faction or item.faction == faction)
-end
-
-local function isObtainedItem(item)
-    return (item.type == 'item' and GetItemCount(item.id) > 0) or 
-            (item.type == 'spell' and IsPlayerSpell(item.id)) or
-            (item.type == 'toy' and PlayerHasToy(item.id))
-end
-
-local function checkItem(item, obtainedItems, unobtainedItems)
-    if (isObtainedItem(item)) then
-        table.insert(obtainedItems, item)
-    elseif ((not item.unobtainable) and (not item.quest)) then
-        table.insert(unobtainedItems, item)
-        if (item.prevRank) then checkItem(item.prevRank, obtainedItems, unobtainedItems) end
-    end
-end
-
-local function build(availableTab, unobtainedTab)
+local function build(available, unobtained)
     local faction = UnitFactionGroup('player')
-    local class = UnitClass('player')
+
     for i = 1, #core.sourceOrder do
         local section = core.sourceOrder[i]
-        -- Fall back to an empty table so missing sections don't error.
-        local items = core.FastMythPort[section] or {}
-        local obtainedItems = {}
-        local unobtainedItems = {}
+        local portals = core.FastMythPort[section] or {}
+        local obtainedPortals = {}
+        local unobtainedPortals = {}
 
-        for i = 1, #items do
-            if (isUseableItem(items[i], class, faction)) then
-                checkItem(items[i], obtainedItems, unobtainedItems)
+        for j = 1, #portals do
+            if (isUsablePortal(portals[j], faction)) then
+                checkPortal(portals[j], obtainedPortals, unobtainedPortals)
             end
         end
 
-        buildSection(availableTab, section, obtainedItems)
-        buildSection(unobtainedTab, section, unobtainedItems, true)
+        buildSection(available, section, obtainedPortals)
+        buildSection(unobtained, section, unobtainedPortals, true)
     end
 
-    availableTab:SetSize(308, availableTab.margin + BTN_SPACING)
-    unobtainedTab:SetSize(308, unobtainedTab.margin + BTN_SPACING)
+    available:SetSize(308, available.margin + BTN_SPACING)
+    unobtained:SetSize(308, unobtained.margin + BTN_SPACING)
 end
 
 local function CreateMenu()
@@ -107,7 +113,6 @@ local function CreateMenu()
     frame.Title:SetText(L["|cffd6266cFastMythPort|r"])
 
     local refreshBtn = CreateFrame('Button', nil, frame, 'GameMenuButtonTemplate')
-
     refreshBtn:SetSize(120, 20)
     refreshBtn:SetPoint('RIGHT', FastMythPortTitleBG, 'RIGHT', -15, 1)
     refreshBtn:SetText(L["refresh"])
@@ -133,7 +138,7 @@ function MainUI:Toggle()
 end
 
 function MainUI:Refresh()
-    if (core.Config.debug) then core:Print('Refreshing collection...') end
+    if (core.Config.debug) then core:Print('Refreshing portal collection...') end
     buttonsPool.recycle()
     titlesPool.recycle()
 
@@ -141,6 +146,5 @@ function MainUI:Refresh()
     unobtainedTab.margin = 0
 
     build(availableTab, unobtainedTab)
-
     core.ui.Favorites:Refresh()
 end

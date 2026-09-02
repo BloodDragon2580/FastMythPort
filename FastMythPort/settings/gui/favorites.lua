@@ -17,7 +17,7 @@ local function buildFavoritesButtons(parent)
 	local radius = 75
 
 	for i = 1, #core.favoritesDB.collection do
-		local btn = core.ui.Buttons.CreateItemSlot(parent, core.favoritesDB.collection[i], isDisabled)
+		local btn = core.ui.Buttons.CreatePortalSlot(parent, core.favoritesDB.collection[i], false)
 
 		-- ✅ WICHTIG: Buttons im Favoriten-Ring müssen ebenfalls als "favorite" markiert sein,
 		-- damit man sie per Linksklick wieder entfernen kann (Handler sitzt in buttons.lua).
@@ -71,19 +71,19 @@ local function BuildFavorites()
 	btn:SetScript('OnClick', function(self, button)
 		if (button == 'RightButton') then
 			core.favoritesDB.isHidden = not core.favoritesDB.isHidden
-			self.items:SetShown(not core.favoritesDB.isHidden)
+			self.portals:SetShown(not core.favoritesDB.isHidden)
 			self:SetNormalTexture(core.favoritesDB.isHidden and CLOSE_TEXTURE or OPEN_TEXTURE)
 		end
 	end)
 
-	btn.items = CreateFrame('Frame', 'FastMythPortFavoritesItems', btn)
-	btn.items:SetSize(200, 200)
-	btn.items:SetPoint('CENTER', btn, 'CENTER', 0, 0)
-	btn.items:SetShown(not core.favoritesDB.isHidden)
-	btn.items.ButtonsPool = buttonsPool
+	btn.portals = CreateFrame('Frame', 'FastMythPortFavoritesPortals', btn)
+	btn.portals:SetSize(200, 200)
+	btn.portals:SetPoint('CENTER', btn, 'CENTER', 0, 0)
+	btn.portals:SetShown(not core.favoritesDB.isHidden)
+	btn.portals.ButtonsPool = buttonsPool
 	mainBtn = btn
 
-	buildFavoritesButtons(mainBtn.items)
+	buildFavoritesButtons(mainBtn.portals)
 	return mainBtn
 end
 
@@ -101,6 +101,6 @@ end
 function Favorites:Refresh()
 	if (not mainBtn) then return end
 
-	mainBtn.items.ButtonsPool.recycle()
-	buildFavoritesButtons(mainBtn.items)
+	mainBtn.portals.ButtonsPool.recycle()
+	buildFavoritesButtons(mainBtn.portals)
 end
