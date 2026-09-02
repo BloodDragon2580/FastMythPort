@@ -114,7 +114,23 @@ local function CreatePortalSlot(parent, portal, isDisabled)
 
     local activeSpellId = resolveSpellId(portal)
     btn:SetAttribute('spellid', activeSpellId)
-    btn:SetAttribute('*spell2', activeSpellId)
+
+    -- InsecureActionButtonTemplate still needs the secure action attributes.
+    -- 13.6 accidentally removed type=spell while stripping item/toy support,
+    -- which left the buttons visible but unable to cast their portal spells.
+    local actionType = isDisabled and 'none' or 'spell'
+    btn:SetAttribute('type', actionType)
+    btn:SetAttribute('spell', activeSpellId)
+
+    -- Normal left/right click teleports. Modifier clicks keep their UI functions:
+    -- Ctrl+Left toggles favorites and Shift+Right inserts the spell link.
+    btn:SetAttribute('type1', actionType)
+    btn:SetAttribute('spell1', activeSpellId)
+    btn:SetAttribute('type2', actionType)
+    btn:SetAttribute('spell2', activeSpellId)
+    btn:SetAttribute('ctrl-type1', 'none')
+    btn:SetAttribute('shift-type2', 'none')
+    btn:SetAttribute('useOnKeyDown', false)
     btn:SetAttribute('checkselfcast', '1')
     btn:SetAttribute('checkfocuscast', '1')
     btn.isDisabled = isDisabled
@@ -132,7 +148,7 @@ local function CreatePortalSlot(parent, portal, isDisabled)
 
     btn:SetScript('OnEnter', showDescriptionHandler)
     btn:SetScript('OnLeave', function() GameTooltip:Hide() end)
-    btn:RegisterForClicks('LeftButtonUp', 'RightButtonDown')
+    btn:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
     if (not btn.hasScripts) then
         btn:HookScript('OnClick', generateChatLinkHandler)
         btn:HookScript('OnClick', toggleFavoritesHandler)
