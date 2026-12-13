@@ -1,6 +1,6 @@
-## Interface: 120100, 120007, 120005, 120105, 120107
+## Interface: 120100, 120007, 120005, 120105, 120107, 120200
 ## Title:|cffd6266cFastMythPort|r
-## Version: 13.8
+## Version: 13.9
 ## Notes: Quick access to your unlocked dungeon and raid teleport spells.
 ## Notes-ruRU: FastMythPort помогает быстро находить телепорты в подземелья и рейды.
 ## Author: BloodDragon2580
